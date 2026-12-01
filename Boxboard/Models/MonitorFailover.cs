@@ -13,6 +13,11 @@ internal static class MonitorFailover
             throw new InvalidOperationException("No active primary monitor is available for the disconnected layout.");
     }
 
+    internal static bool CanStartOnPrimary(IReadOnlyList<MonitorInfo> monitors, LayoutKey key,
+        BoardEnvironment environment, bool desktopAvailable, bool topologyPending) =>
+        !topologyPending && desktopAvailable && environment.CanInteract &&
+        Destination(monitors, key) is not null;
+
     internal static IReadOnlyList<PixelRect> Tile(PixelRect area, int count)
     {
         if (count < 1)

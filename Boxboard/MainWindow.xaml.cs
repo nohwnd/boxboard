@@ -1145,7 +1145,10 @@ public partial class MainWindow : Window
                         _board.Options.Single(option => SameId(option.UniqueId, id)).Available;
                     UpdateCellState(cell, runtime, available: true);
                 }
-                if (!temporarilyPlaced)
+                if (card.CanEdit || (temporarilyPlaced && MonitorFailover.CanStartOnPrimary(
+                    _monitorChoices, runtime.Key, runtime.Windows.GetEnvironment(),
+                    _desktopChoices.Any(desktop => desktop.Id == runtime.Key.DesktopId && desktop.Available),
+                    _displayChangePending)))
                     await runtime.KeepConnected.TickAsync(assignments, _board.Settings.Machines,
                         _board.IsKeepConnected(runtime.Key), _lifetime.Token);
                 for (int index = 0; index < slots.Count; index++)
