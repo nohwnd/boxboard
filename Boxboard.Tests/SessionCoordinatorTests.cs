@@ -243,6 +243,36 @@ public sealed class SessionCoordinatorTests
     }
 
     [TestMethod]
+    public async Task Connect_Imported404Fallback_ClientAppearingDuringLookup_PreventsDuplicateLaunch()
+    {
+        const string link = "ms-cloudpc:connect?resourceId=11111111-1111-1111-1111-111111111111" +
+            "&username=person%40example.invalid&source=PinToDesktop&environment=prod&version=2";
+        var windows = new Windows();
+        var settings = DemoData.Settings() with
+        {
+            Version = 6,
+            ImportedWindowsAppLinks = new Dictionary<string, string> { [Machine.UniqueId] = link }
+        };
+        int launches = 0;
+        using var coordinator = new SessionCoordinator(windows,
+            (machine, ct) => WindowsAppPinnedConnections.ResolveAsync(machine, settings,
+                (_, _) =>
+                {
+                    windows.Items.Add(Window());
+                    throw new HttpRequestException("404", null, System.Net.HttpStatusCode.NotFound);
+                }, _ => new("person@example.invalid", Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                    Guid.Parse("11111111-1111-1111-1111-111111111111")), ct),
+            _ => launches++);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            coordinator.ConnectAsync(Slot, Machine, nameIsUnique: true));
+
+        Assert.Contains("duplicate", error.Message);
+        Assert.AreEqual(0, launches);
+        Assert.IsFalse(coordinator.For(Slot).Connecting);
+    }
+
+    [TestMethod]
     public async Task AutomaticLayoutChange_DoesNotDuplicateAnAlreadyPendingConnection()
     {
         var windows = new Windows();

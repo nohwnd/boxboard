@@ -671,8 +671,17 @@ public partial class MainWindow : Window
                 await client.PlaceAsync(window, bounds, ct);
             });
         var sessions = new SessionCoordinator(targetWindows,
-            (machine, ct) => _launcher!.GetWindowsAppConnectionUriAsync(machine, ct),
-            uri => Process.Start(new ProcessStartInfo(uri.OriginalString) { UseShellExecute = true }),
+            (machine, ct) => WindowsAppPinnedConnections.ResolveAsync(machine, _board.Settings,
+                (target, token) => _launcher!.GetWindowsAppConnectionUriAsync(target, token),
+                WindowsAppPinnedConnections.ReadAccount, ct),
+            uri =>
+            {
+                try { Process.Start(new ProcessStartInfo(uri.OriginalString) { UseShellExecute = true }); }
+                catch (Exception ex) when (ex is Win32Exception or FileNotFoundException)
+                {
+                    throw new InvalidOperationException("Windows App could not open the connection link. No client window was confirmed.");
+                }
+            },
             moveToDesktop: VirtualDesktopShell.MoveAssignedWindow);
         sessions.Activity += (slot, message) => _log.Write(
             $"{slot.Name} / {_board.Settings.Machines.SingleOrDefault(m => SameId(m.UniqueId, slot.MachineId))?.EffectiveName ?? "unassigned"}",

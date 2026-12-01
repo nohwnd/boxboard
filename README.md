@@ -112,6 +112,19 @@ assignments.
   never clicks **Reconnect**. Turn Keep on off to leave
   reconnect dialogs for manual handling. Windows App handles authentication
   and MFA.
+- If DevCenter returns HTTP 404 for a saved Dev Box that Windows App can still
+  connect to, pin that device to the **Windows Desktop** from Windows App,
+  close Boxboard, and run `Boxboard.exe --import-desktop-shortcut "<saved Dev
+  Box name>"` once for each affected box. Add `--settings "<absolute
+  settings.json path>"` if you use a custom layout. The one-time import reads
+  the Desktop shortcut through Windows Shell, checks its device ID against
+  Windows App's recent resource cache and its username against the recent
+  launch cache, and stores the validated link under the saved Dev Box identity.
+  Import does not launch a client; missing, stale, or ambiguous information is
+  rejected. Other DevCenter responses continue to use DevCenter, and Boxboard
+  checks the device and account again before a fallback launch. Keep on and
+  Re-apply avoid duplicate requests while a client is pending or open.
+  Boxboard does not parse Taskband binary data or automate Windows App UI.
 - Use the trash icon on a tile to clear its assignment. Right-click an
   assigned tile for manual **Connect / Reconnect** or **Bind an existing
   window** when client titles are ambiguous. The **Log** button opens a

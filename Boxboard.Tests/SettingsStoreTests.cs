@@ -30,12 +30,69 @@ public sealed class SettingsStoreTests
             await board.AssignAsync(expected.Slots[1].Id, expected.Slots[0].MachineId!, _ => true);
             expected = board.Settings;
         }
+
         using var reopened = new SettingsStore(SettingsPath);
         var actual = await reopened.LoadAsync();
         CollectionAssert.AreEqual(expected.Slots, actual.Slots);
         Assert.AreEqual(expected.NextSlotNumber, actual.NextSlotNumber);
         Assert.AreEqual(expected.Machines[0].UniqueId, actual.Machines[0].UniqueId);
         Assert.IsFalse(File.Exists(SettingsPath + ".tmp"));
+    }
+
+    [TestMethod]
+    public async Task ImportWindowsAppLink_ExplicitNameAndAccount_PersistsOnlyForSelectedDeviceAcrossRefresh()
+    {
+        const string link = "ms-cloudpc:connect?resourceId=11111111-1111-1111-1111-111111111111" +
+            "&username=person%40example.invalid&source=PinToDesktop&environment=prod&version=2";
+        var machines = DemoData.Machines();
+        using (var store = new SettingsStore(SettingsPath))
+        {
+            await store.SaveAsync(DemoData.Settings());
+            var board = new SlotBoard(store);
+            await board.LoadAsync();
+            await board.ImportWindowsAppLinkAsync("azdo1", link,
+                getAccount: _ => new("person@example.invalid",
+                    Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                    Guid.Parse("11111111-1111-1111-1111-111111111111")));
+            await board.RefreshAsync(_ => Task.FromResult(machines));
+            Assert.HasCount(1, board.Settings.ImportedWindowsAppLinks);
+            Assert.AreEqual(link, board.Settings.ImportedWindowsAppLinks[machines[0].UniqueId]);
+        }
+        using var reopened = new SettingsStore(SettingsPath);
+        Assert.AreEqual(link, (await reopened.LoadAsync()).ImportedWindowsAppLinks[machines[0].UniqueId]);
+    }
+
+    [TestMethod]
+    public async Task ImportWindowsAppLink_AmbiguousOrUnknownName_DoesNotReadAccountOrChangeFile()
+    {
+        using var store = new SettingsStore(SettingsPath);
+        var settings = DemoData.Settings();
+        await store.SaveAsync(settings);
+        var board = new SlotBoard(store);
+        await board.LoadAsync();
+        var before = await File.ReadAllTextAsync(SettingsPath);
+        foreach (var name in new[] { "missing", "azdo1" })
+        {
+            if (name == "azdo1")
+            {
+                await board.RefreshAsync(_ => Task.FromResult(new List<Bevdox.Models.DevBoxInstance>
+                {
+                    settings.Machines[0], WithName("other-project")
+                }));
+                before = await File.ReadAllTextAsync(SettingsPath);
+            }
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                board.ImportWindowsAppLinkAsync(name, "invalid",
+                    getAccount: _ => throw new AssertFailedException("Ambiguous names must not read account metadata.")));
+            Assert.AreEqual(before, await File.ReadAllTextAsync(SettingsPath));
+        }
+
+        static Bevdox.Models.DevBoxInstance WithName(string project) => new()
+        {
+            UniqueId = "https://demo.invalid/projects/other/devboxes/azdo1",
+            OriginalName = "azdo1", ProjectName = project,
+            DevCenterUri = "https://demo.invalid", State = "Running", Location = "Demo region"
+        };
     }
 
     [TestMethod]

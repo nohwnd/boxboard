@@ -140,6 +140,30 @@ public sealed class SlotBoard(ISettingsStore store)
     public Task SetStartWithWindowsAsync(bool enabled, CancellationToken ct = default) =>
         ChangeAsync(settings => settings with { StartWithWindows = enabled }, ct);
 
+    public Task ImportWindowsAppLinkAsync(string machineName, string link, CancellationToken ct = default,
+        Func<string, WindowsAppAccount>? getAccount = null)
+    {
+        var matches = Settings.Machines.Where(machine =>
+            string.Equals(machine.OriginalName, machineName, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count != 1)
+            throw new InvalidOperationException("The saved Dev Box name is missing or ambiguous; no link was imported.");
+        var machine = matches[0];
+        WindowsAppPinnedConnections.ValidateUri(link);
+        WindowsAppPinnedConnections.ValidateForAccount(link,
+            (getAccount ?? WindowsAppPinnedConnections.ReadAccount)(machine.OriginalName));
+        return ChangeAsync(settings =>
+        {
+            var links = new Dictionary<string, string>(settings.ImportedWindowsAppLinks, StringComparer.OrdinalIgnoreCase)
+            {
+                [machine.UniqueId] = link
+            };
+            return settings with { Version = 6, ImportedWindowsAppLinks = links };
+        }, ct);
+    }
+
+    public Task ImportDesktopShortcutAsync(string machineName, CancellationToken ct = default) =>
+        ImportWindowsAppLinkAsync(machineName, WindowsAppPinnedConnections.ReadDesktopShortcut(machineName), ct);
+
     public Task SetKeepConnectedAsync(LayoutKey key, bool enabled, CancellationToken ct = default)
     {
         if (IsKeepConnected(key) == enabled && Settings.Version >= 3)
@@ -318,6 +342,10 @@ public sealed class SlotBoard(ISettingsStore store)
                 await CommitAsync(Settings with
                 {
                     Machines = [.. machines, .. retained],
+                    ImportedWindowsAppLinks = Settings.ImportedWindowsAppLinks
+                        .Where(link => machines.Any(m => SameId(m.UniqueId, link.Key)) ||
+                            retained.Any(m => SameId(m.UniqueId, link.Key)))
+                        .ToDictionary(link => link.Key, link => link.Value),
                     LastRefreshUtc = DateTimeOffset.UtcNow
                 }, ct);
                 _available = ids;

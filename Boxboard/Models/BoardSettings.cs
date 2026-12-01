@@ -1,4 +1,5 @@
 using Bevdox.Models;
+using Boxboard.Services;
 
 namespace Boxboard.Models;
 
@@ -38,15 +39,16 @@ public sealed record BoardSettings
     public WindowLayoutMode PrimaryLayoutMode { get; init; } = WindowLayoutMode.Quadrants;
     public List<DesktopLayout> DesktopLayouts { get; init; } = [];
     public List<DevBoxInstance> Machines { get; init; } = [];
+    public Dictionary<string, string> ImportedWindowsAppLinks { get; init; } = [];
     public DateTimeOffset? LastRefreshUtc { get; init; }
 
     public LayoutKey? PrimaryKey => PrimaryDesktopId is { } id ? new LayoutKey(id, PrimaryMonitorId) : null;
 
     public void Validate()
     {
-        if (Version is not (1 or 2 or 3 or 4 or 5))
+        if (Version is not (1 or 2 or 3 or 4 or 5 or 6))
             throw new InvalidDataException($"Unsupported Boxboard settings version: {Version}.");
-        if (Slots is null || Machines is null || DesktopLayouts is null ||
+        if (Slots is null || Machines is null || DesktopLayouts is null || ImportedWindowsAppLinks is null ||
             PrimaryDesktopId == Guid.Empty || string.IsNullOrWhiteSpace(PrimaryDesktopName) ||
             (Version == 1 && (PrimaryDesktopId is not null || DesktopLayouts.Count > 0)) ||
             (Version < 3 && (!PrimaryKeepConnected || DesktopLayouts.Any(layout => layout is not null && !layout.KeepConnected))) ||
@@ -64,8 +66,17 @@ public sealed record BoardSettings
                 layout.Slots.Any(s => s is null || s.Id == Guid.Empty || s.Number < 1)) ||
             Machines.Any(m => m is null || string.IsNullOrWhiteSpace(m.UniqueId) ||
                 string.IsNullOrWhiteSpace(m.OriginalName) || string.IsNullOrWhiteSpace(m.ProjectName) ||
-                string.IsNullOrWhiteSpace(m.DevCenterUri)))
+                string.IsNullOrWhiteSpace(m.DevCenterUri)) ||
+            (Version < 6 && ImportedWindowsAppLinks.Count > 0) ||
+            ImportedWindowsAppLinks.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ImportedWindowsAppLinks.Count ||
+            ImportedWindowsAppLinks.Any(link => !Machines.Any(m => SameId(m.UniqueId, link.Key))) ||
+            ImportedWindowsAppLinks.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != ImportedWindowsAppLinks.Count)
             throw new InvalidDataException("Boxboard settings contain invalid slots or machine identities.");
+        foreach (var link in ImportedWindowsAppLinks.Values)
+            WindowsAppPinnedConnections.ValidateUri(link);
+        if (ImportedWindowsAppLinks.Values.Select(WindowsAppPinnedConnections.DeviceId)
+                .Distinct().Count() != ImportedWindowsAppLinks.Count)
+            throw new InvalidDataException("Two saved machines share one imported Windows App device identity.");
         var allSlots = Slots.Concat(DesktopLayouts.SelectMany(layout => layout.Slots)).ToList();
         if (NextSlotNumber < 1 || Slots.Any(s => s.Number >= NextSlotNumber) ||
             (DesktopLayouts.Count > 0 && PrimaryDesktopId is null) ||
