@@ -18,12 +18,29 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         try
         {
+            if (e.Args.Length is 2 or 4 && e.Args[0] == "--import-desktop-shortcut")
+            {
+                if (e.Args.Length == 4 &&
+                    (e.Args[2] != "--settings" || !Path.IsPathFullyQualified(e.Args[3])))
+                    throw new ArgumentException("Usage: Boxboard.exe --import-desktop-shortcut <saved Dev Box name> [--settings <absolute settings.json path>]");
+                var importPath = e.Args.Length == 4 ? e.Args[3] : SettingsStore.DefaultPath;
+                if (!File.Exists(importPath))
+                    throw new FileNotFoundException("The saved Boxboard settings file does not exist.");
+                _store = new SettingsStore(importPath);
+                var importBoard = new SlotBoard(_store);
+                await importBoard.LoadAsync();
+                await importBoard.ImportDesktopShortcutAsync(e.Args[1]);
+                MessageBox.Show($"Imported a Windows App link for '{e.Args[1]}'. No client was launched.",
+                    "Boxboard - link imported", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
             bool demo = e.Args.Contains("--demo");
             string? customPath = null;
             if (e.Args.Length == 2 && e.Args[0] == "--settings" && Path.IsPathFullyQualified(e.Args[1]))
                 customPath = e.Args[1];
             else if (!(e.Args.Length == 0 || e.Args.SequenceEqual(["--demo"])))
-                throw new ArgumentException("Usage: Boxboard.exe [--demo | --settings <absolute settings.json path>]");
+                throw new ArgumentException("Usage: Boxboard.exe [--demo | --settings <absolute settings.json path> | --import-desktop-shortcut <saved Dev Box name> [--settings <absolute settings.json path>]]");
             var path = demo
                 ? Path.Combine(Path.GetTempPath(), "Boxboard-demo", Guid.NewGuid().ToString("N"), "settings.json")
                 : customPath ?? SettingsStore.DefaultPath;
