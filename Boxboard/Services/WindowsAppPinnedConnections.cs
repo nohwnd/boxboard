@@ -135,7 +135,7 @@ public static class WindowsAppPinnedConnections
             var file = new FileInfo(path);
             if (file.LastWriteTimeUtc < clock.GetUtcNow().UtcDateTime.AddDays(-30))
                 continue;
-            if (file.Length > 512 * 1024)
+            if (file.Length > 8 * 1024 * 1024)
                 throw new InvalidDataException("Windows App resource metadata exceeds the allowed size.");
             using var document = ParseCache(path);
             var root = document.RootElement;
