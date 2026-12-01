@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Bevdox.Models;
 using Boxboard.Models;
 using Boxboard.Services;
@@ -215,6 +216,53 @@ public sealed class WindowsAppPinnedConnectionsTests
                 """);
             Assert.ThrowsExactly<InvalidDataException>(() =>
                 WindowsAppPinnedConnections.ReadAccount("azdo1", directory, TimeProvider.System));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    public void ReadAccount_LargeUnrelatedAvdCache_StillFindsCloudPcDevice()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "boxboard-link-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(directory, "LaunchFiles"));
+        Directory.CreateDirectory(Path.Combine(directory, "ResourceCache"));
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "LaunchFiles", "device.json"), $$"""
+                {"WorkspaceDisplayName":"azdo1","UserName":"person@example.invalid",
+                 "FeedAADTenantId":"{{TenantId}}"}
+                """);
+            File.WriteAllText(Path.Combine(directory, "ResourceCache", "avd.json"),
+                JsonSerializer.Serialize(new { resourceType = "avd", padding = new string('x', 640_633),
+                    data = Array.Empty<object>() }));
+            File.WriteAllText(Path.Combine(directory, "ResourceCache", "cloudPC.json"), $$"""
+                {"resourceType":"cloudPC","data":[
+                 {"workspaceName":"azdo1","id":"{{DeviceId}}","workspaceId":"{{DeviceId}}"}]}
+                """);
+
+            Assert.AreEqual(Account, WindowsAppPinnedConnections.ReadAccount("azdo1", directory, TimeProvider.System));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    public void ReadAccount_ResourceCacheAboveEightMiB_RejectsBeforeParsing()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "boxboard-link-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(directory, "LaunchFiles"));
+        Directory.CreateDirectory(Path.Combine(directory, "ResourceCache"));
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "LaunchFiles", "device.json"), $$"""
+                {"WorkspaceDisplayName":"azdo1","UserName":"person@example.invalid",
+                 "FeedAADTenantId":"{{TenantId}}"}
+                """);
+            var large = Path.Combine(directory, "ResourceCache", "oversized.json");
+            using (var stream = new FileStream(large, FileMode.CreateNew, FileAccess.Write))
+                stream.SetLength(8 * 1024 * 1024 + 1);
+            var error = Assert.ThrowsExactly<InvalidDataException>(() =>
+                WindowsAppPinnedConnections.ReadAccount("azdo1", directory, TimeProvider.System));
+            Assert.Contains("exceeds the allowed size", error.Message);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
