@@ -79,12 +79,16 @@ assignments.
   disconnected, already-open assigned windows temporarily share the active
   primary monitor with its own windows, tiled together per virtual desktop.
   When the monitor returns, each layout returns to its saved monitor without
-  changing its assignments. No new connections are requested solely because
-  a display disconnected; use **Re-apply all** to request missing assigned
-  clients on the primary monitor.
+  changing its assignments. With **Keep on** enabled, missing assigned clients
+  on an available virtual desktop are requested automatically while the monitor
+  is disconnected, then placed alongside the primary monitor's assigned
+  clients. Boxboard does not request clients while Windows is locked or the
+  saved virtual desktop is unavailable. Use **Re-apply all** to request
+  missing clients explicitly when Keep on is off.
 - Missing virtual desktops with no assigned Dev Boxes are hidden; layouts
   with assignments remain visible for recovery. **Keep on** still starts
-  missing clients automatically when their saved physical monitor is active.
+  missing clients automatically only when the saved virtual desktop is available
+  and its physical monitor or the temporary primary monitor is available.
 - Choose **2 × 2**, **Side by side**, **Large left + 2**, or **One window**
   using the graphical preview cards on each monitor card. One window fills that
   monitor's usable work area like a maximized window; Windows App keeps its
@@ -139,8 +143,9 @@ Keep on. Closing Boxboard does not close Windows App clients.
 **Window open** means that a Windows App window exists, not that its RDP
 connection is active. Boxboard does not click Reconnect in Windows App,
 bypass Windows lock or sign-in, or store credentials.
-If a virtual desktop or a monitor disappears, its assignments remain saved, but
-Boxboard cannot arrange clients there until it is back.
+If a virtual desktop disappears, its assignments remain saved, but Boxboard
+cannot arrange clients there until it is back. A disconnected physical monitor
+temporarily uses the active primary monitor without changing saved assignments.
 
 ## Development
 
